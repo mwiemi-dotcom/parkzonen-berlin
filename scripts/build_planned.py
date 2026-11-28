@@ -11,13 +11,13 @@ MEHRINGDAMM = 13.3887  # Trennlinie zwischen Zone 59 (westlich) und 62 (östlich
 
 # zone, name, LOR-Planungsräume (Teilstring), Start (ISO oder None), Startangabe, Bezirk, Gebühr, Zeiten, Teil
 PLANNED = [
-    ("31", "Samariterviertel", ["Samariterviertel"], "2026-12-01", "1. Dez. 2026", "Friedrichshain-Kreuzberg", "3,00 Euro", "Mo-So 9-24 Uhr", None),
+    ("31", "Samariterviertel", ["Samariterviertel"], "2026-12-01", "1. Dez. 2026", "Friedrichshain-Kreuzberg", "3,00 Euro", "9-24 Uhr", None),
     ("62", "Blücherstraße", ["Rathaus Yorckstr", "Urbanstr"], "2027-12-01", "voraussichtlich Dez. 2027", "Friedrichshain-Kreuzberg", None, None, "east"),
-    ("59", "Rathaus Yorckstraße", ["Rathaus Yorckstr"], None, "voraussichtlich 2028", "Friedrichshain-Kreuzberg", None, None, "west"),
+    ("59", "Rathaus Yorckstraße", ["Rathaus Yorckstr"], None, "voraussichtlich Anfang 2028", "Friedrichshain-Kreuzberg", None, None, "west"),
     ("53", "Richard-Sorge-Viertel", ["Richard-Sorge"], None, "2027/2028", "Friedrichshain-Kreuzberg", None, None, None),
     ("32", "Hausburgviertel", ["Hausburg"], None, "2027/2028", "Friedrichshain-Kreuzberg", None, None, None),
     ("52", "Alt-Stralau", ["Stralauer Halbinsel"], None, "2027/2028", "Friedrichshain-Kreuzberg", None, None, None),
-    ("97", "Schillerplatz", ["Schillerplatz"], None, "2027", "Tempelhof-Schöneberg", None, None, None),
+    # Zone 97 Schillerplatz (Tempelhof-Schöneberg, 2027): noch keine Abgrenzung veröffentlicht
 ]
 
 def fix(c):  # lat/lon -> lon/lat falls nötig
@@ -31,7 +31,6 @@ lor = json.load(urllib.request.urlopen(urllib.request.Request(URL, headers={"Use
 feats = lor["features"]
 namekey = next(k for k, v in feats[0]["properties"].items() if isinstance(v, str) and not v.isdigit() and len(v) > 3)
 print("LOR:", len(feats), "Planungsräume, Namensfeld:", namekey)
-print("Friedenau-Umfeld:", sorted({f["properties"][namekey] for f in feats if any(k in str(f["properties"][namekey]) for k in ["Fried","Rhein","Stuben","Grazer","Ceci","Cosima","Schiller","Bundesplatz","Südwest","Insbruck","Innsbruck","Lauter","Wagner"])}))
 for f in feats: f["geometry"]["coordinates"] = fix(f["geometry"]["coordinates"])
 
 zones = json.load(open("parkzonen.geojson"))["features"]

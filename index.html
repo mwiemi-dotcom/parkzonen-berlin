@@ -58,7 +58,8 @@ html,body{margin:0;height:100%;font:16px/1.45 Overpass,system-ui,sans-serif;colo
 #list .n{text-align:right;white-space:nowrap}
 .dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .zl{white-space:nowrap;width:auto!important;background:none;border:0;box-shadow:none;font:800 13px Overpass,sans-serif;color:var(--ink);text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
-.zl::before{display:none}
+.zl::before{display:none}.zp{color:#4a3b8f;font-weight:600}
+.legend .lp{background:repeating-linear-gradient(45deg,#6d5bd0 0 4px,#b9b0ea 4px 9px)}
 .leaflet-control-attribution{font-size:10px}
 .leaflet-top{top:70px}
 @media(max-width:600px){#card .big{font-size:28px}.legend span{font-size:12px}.btn.txt{display:none}}
@@ -133,7 +134,8 @@ L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png',{maxZoom:19,
  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende · Zonen: <a href="https://gdi.berlin.de/viewer/main/">Geoportal Berlin</a>'}).addTo(map);
 map.createPane('zones').style.zIndex=410;map.getPane('zones').style.mixBlendMode='multiply';
 map.createPane('sl').style.zIndex=450;
-let zones=[],layer=null,labels=L.layerGroup().addTo(map),pinned=null,searchLyr=L.layerGroup().addTo(map);
+map.createPane('planned').style.zIndex=405;
+let planned=[],zones=[],layer=null,labels=L.layerGroup().addTo(map),pinned=null,searchLyr=L.layerGroup().addTo(map);
 
 function style(f){const p=f.properties,fe=fee(p),res=/anwohner/i.test(p.typ||'')&&fe==null;
  return{color:'#5a1010',weight:1.6,opacity:.85,fillColor:css(res?'var(--res)':col(fe)),fillOpacity:.55}}
@@ -150,7 +152,16 @@ async function load(){let gj=null;
   l.on('click',e=>{L.DomEvent.stopPropagation(e);if(pinned&&pinned!==l)layer.resetStyle(pinned);pinned=l;hl(l);show(f)})}}).addTo(map);
  zones.forEach((f,i)=>{f.i=i;const c=L.geoJSON(f).getBounds().getCenter();f.c=c;
   L.marker(c,{icon:L.divIcon({className:'zl',html:esc(f.properties.parkzone),iconSize:[40,16]}),interactive:false}).addTo(labels)});
- $('status').textContent='';renderLegend();renderList();lbl()}
+ $('status').textContent='';renderLegend();renderList();lbl();loadPlanned()}
+async function loadPlanned(){try{const r=await fetch('geplante_zonen.geojson?v='+Date.now().toString(36).slice(0,-5));if(!r.ok)return;const gj=await r.json();
+ const today=new Date().toISOString().slice(0,10);planned=gj.features.filter(f=>!f.properties.start||f.properties.start>today);if(!planned.length)return;
+ L.geoJSON(planned,{pane:'planned',style:{color:'#4a3b8f',weight:2,dashArray:'6 5',fillColor:'url(#hatch)',fillOpacity:1},onEachFeature:(f,l)=>{
+  l.on('mouseover',()=>{l.setStyle({weight:4});if(!pinned)show(f)});l.on('mouseout',()=>{l.setStyle({weight:2});if(!pinned)hide()});
+  l.on('click',e=>{L.DomEvent.stopPropagation(e);if(pinned)layer.resetStyle(pinned);pinned=null;show(f)})}}).addTo(map);
+ planned.forEach(f=>{const c=L.geoJSON(f).getBounds().getCenter();L.marker(c,{icon:L.divIcon({className:'zl zp',html:esc(f.properties.parkzone)+' geplant',iconSize:[80,16]}),interactive:false}).addTo(labels)});
+ addHatch();$('leg').insertAdjacentHTML('beforeend','<span class="lp">geplant</span>')}catch(e){}}
+function addHatch(){const svg=map.getPane('planned').querySelector('svg');if(!svg||svg.querySelector('#hatch'))return;
+ svg.insertAdjacentHTML('afterbegin','<defs><pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="rgba(109,91,208,.10)"/><line x1="0" y1="0" x2="0" y2="9" stroke="#6d5bd0" stroke-width="3" stroke-opacity=".55"/></pattern></defs>')}
 function fallback(){L.tileLayer.wms(WMS,{layers:'parkzonen',format:'image/png',transparent:true,opacity:.7}).addTo(map);
  $('status').innerHTML='Die Zonendaten konnten nicht direkt geladen werden (der Browser blockiert vermutlich die Anfrage). Die Zonen werden als Bild angezeigt – Hover-Infos und Zonen-Check bei der Suche sind dann nicht verfügbar. <br><button class="btn" style="margin-top:10px" onclick="this.parentNode.textContent=\'\'">OK</button>'}
 const hl=l=>{l.setStyle({weight:4,color:'#13242e',fillOpacity:.75});l.bringToFront()};
@@ -158,7 +169,10 @@ map.on('click',()=>{if(pinned){layer.resetStyle(pinned);pinned=null}hide()});
 const lbl=()=>map.getZoom()>=13?map.addLayer(labels):map.removeLayer(labels);map.on('zoomend',lbl);
 
 /* ---------- Info-Karte ---------- */
-function cardHTML(p,extra=''){const fe=fee(p),fr=feeR(p),a=activeNow(p);
+function cardHTML(p,extra=''){if(p.geplant)return `${extra}<h2><span class="dot" style="background:#6d5bd0;width:16px;height:16px"></span>Zone ${esc(p.parkzone)} ${esc(p.name)} <span class="badge unk">geplant</span></h2>
+ <div class="row"><div><div style="font-size:13px;color:var(--mute)">Start</div><div class="big" style="font-size:24px">${esc(p.start_text)}</div></div>
+ ${p.gebuehr?`<div style="text-align:right"><div style="font-size:13px;color:var(--mute)">Tarif</div><div style="font-weight:800;font-size:20px;white-space:nowrap">${esc(p.gebuehr.replace(' Euro',' €'))} / Std</div></div>`:''}</div>
+ <p>${esc(p.bezirk)}${p.zeiten?'<br>'+esc(p.zeiten):''}<br><b>Bis zum Start kostenlos.</b> Abgrenzung ungefähr – maßgeblich ist der Bezirk.</p>`;const fe=fee(p),fr=feeR(p),a=activeNow(p);
  const badge=a==null?'<span class="badge unk">Zeiten prüfen</span>':a?'<span class="badge on">jetzt gebührenpflichtig</span>':'<span class="badge off">jetzt kostenlos</span>';
  const dl=DURS.find(d=>d[0]===dur)[1];
  return `${extra}<h2><span class="dot" style="background:${col(fe)};width:16px;height:16px"></span>Zone ${esc(p.parkzone)} ${badge}</h2>
@@ -183,7 +197,7 @@ function renderLegend(){const fs=[...new Set(zones.map(z=>fee(z.properties)).fil
 function inRing(pt,r){let ins=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[xi,yi]=r[i],[xj,yj]=r[j];
  if((yi>pt[1])!==(yj>pt[1])&&pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi)ins=!ins}return ins}
 function inPoly(pt,poly){return inRing(pt,poly[0])&&!poly.slice(1).some(h=>inRing(pt,h))}
-function zoneAt(lon,lat){return zones.find(f=>{const g=f.geometry;return g.type==='Polygon'?inPoly([lon,lat],g.coordinates):g.type==='MultiPolygon'&&g.coordinates.some(p=>inPoly([lon,lat],p))})}
+function zoneAt(lon,lat,arr=zones){return arr.find(f=>{const g=f.geometry;return g.type==='Polygon'?inPoly([lon,lat],g.coordinates):g.type==='MultiPolygon'&&g.coordinates.some(p=>inPoly([lon,lat],p))})}
 function zonesOnLine(coords){const s=new Map();for(let i=0;i<coords.length;i++){const a=coords[i],b=coords[i+1]||a;
  for(let t=0;t<=1;t+=.25){const z=zoneAt(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);s.set(z?z.properties.parkzone:'–',z)}}return s}
 
@@ -211,10 +225,12 @@ async function pick(f){const p=f.properties,[lon,lat]=f.geometry.coordinates;$('
  if(line){const g=L.geoJSON(line,{pane:'sl',style:{color:'#1f5fa8',weight:7,opacity:.9}}).addTo(searchLyr);map.flyToBounds(g.getBounds(),{padding:[80,80],maxZoom:17});
   const all=line.flatMap(x=>x.geometry.type==='LineString'?[x.geometry.coordinates]:x.geometry.coordinates);
   const s=new Map();all.forEach(c=>zonesOnLine(c).forEach((v,k)=>s.set(k,v)));const hit=[...s.values()].filter(Boolean);
+  const pl=[...new Set(all.flatMap(c=>c.map(p=>zoneAt(p[0],p[1],planned))).filter(Boolean))];
   const extra=`<p style="margin:0 0 8px;color:var(--ink);font-weight:600">${esc(p.name)}: ${hit.length?'liegt in '+(hit.length>1?hit.length+' Zonen ('+hit.map(z=>esc(z.properties.parkzone)).join(', ')+') – die Grenze verläuft entlang der Straße':'Zone '+esc(hit[0].properties.parkzone)):'keine Parkraumbewirtschaftung'}${hit.length&&s.has('–')?'; Teilstücke außerhalb sind kostenlos':''}</p>`;
-  if(hit.length){show(hit[0],extra);layer.eachLayer(l=>{if(hit.includes(l.feature))hl(l)})}else{$('card').innerHTML=extra+'<p>Hier darfst du – laut Daten – ohne Parkschein parken (Beschilderung beachten).</p>';$('card').style.display='block'}}
+  const pextra=pl.length?`<p style="margin:0 0 8px">Geplant: ${pl.map(z=>'Zone '+esc(z.properties.parkzone)+' ('+esc(z.properties.start_text)+')').join(', ')}</p>`:'';
+  if(hit.length){show(hit[0],extra+pextra);layer.eachLayer(l=>{if(hit.includes(l.feature))hl(l)})}else if(pl.length){show(pl[0],extra)}else{$('card').innerHTML=extra+'<p>Hier darfst du – laut Daten – ohne Parkschein parken (Beschilderung beachten).</p>';$('card').style.display='block'}}
  else{L.circleMarker([lat,lon],{pane:'sl',radius:9,color:'#fff',weight:3,fillColor:'#1f5fa8',fillOpacity:1}).addTo(searchLyr);map.flyTo([lat,lon],17);point(lon,lat,title(p))}}
-function point(lon,lat,name){const z=zones.length?zoneAt(lon,lat):null;const extra=`<p style="margin:0 0 8px;color:var(--ink);font-weight:600">${esc(name)}</p>`;
+function point(lon,lat,name){const z=zones.length?(zoneAt(lon,lat)||zoneAt(lon,lat,planned)):null;const extra=`<p style="margin:0 0 8px;color:var(--ink);font-weight:600">${esc(name)}</p>`;
  if(z){show(z,extra);layer.eachLayer(l=>l.feature===z&&hl(l))}else{$('card').innerHTML=extra+(zones.length?'<p>Keine Parkraumbewirtschaftung an diesem Punkt – Parken laut Daten kostenlos (Beschilderung beachten).</p>':'<p>Zonendaten nicht geladen.</p>');$('card').style.display='block'}}
 document.addEventListener('click',e=>{if(!e.target.closest('.sb'))$('sug').style.display='none'});
 
@@ -237,7 +253,7 @@ $('lb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(
  map.flyToBounds(L.geoJSON(f).getBounds(),{padding:[60,60]});layer.eachLayer(l=>{if(l.feature===f){if(pinned)layer.resetStyle(pinned);pinned=l;hl(l)}});show(f)});
 
 renderLegend();load();
-window.__pz={parseTimes,activeNow,fee,zoneAt};
+window.__pz={parseTimes,activeNow,fee,zoneAt,point:(a,b,n)=>point(a,b,n),pl:()=>planned};
 }
 </script>
 </body>
