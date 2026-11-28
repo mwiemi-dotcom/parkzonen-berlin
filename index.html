@@ -129,13 +129,14 @@ function activeNow(p,now=new Date()){const r=parseTimes(p.zeiten);if(!r)return n
 /* ---------- Karte ---------- */
 const map=L.map('map',{zoomControl:true,maxBounds:[[52.2,12.9],[52.8,13.95]],minZoom:10}).setView([52.505,13.43],13);
 map.zoomControl.setPosition('topright');
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',
- attribution:'© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/">CARTO</a> · Zonen: <a href="https://gdi.berlin.de/viewer/main/">Geoportal Berlin</a>'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png',{maxZoom:19,
+ attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende · Zonen: <a href="https://gdi.berlin.de/viewer/main/">Geoportal Berlin</a>'}).addTo(map);
+map.createPane('zones').style.zIndex=410;map.getPane('zones').style.mixBlendMode='multiply';
 map.createPane('sl').style.zIndex=450;
 let zones=[],layer=null,labels=L.layerGroup().addTo(map),pinned=null,searchLyr=L.layerGroup().addTo(map);
 
 function style(f){const p=f.properties,fe=fee(p),res=/anwohner/i.test(p.typ||'')&&fe==null;
- return{color:'#5a1010',weight:1.6,opacity:.85,fillColor:css(res?'var(--res)':col(fe)),fillOpacity:.42}}
+ return{color:'#5a1010',weight:1.6,opacity:.85,fillColor:css(res?'var(--res)':col(fe)),fillOpacity:.55}}
 function swapIfLatLon(gj){const first=JSON.stringify(gj.features.find(f=>f.geometry)?.geometry?.coordinates||[]).match(/-?\d+\.\d+/g);
  if(first&&+first[0]>40){const sw=c=>typeof c[0]==='number'?[c[1],c[0]]:c.map(sw);gj.features.forEach(f=>f.geometry&&(f.geometry.coordinates=sw(f.geometry.coordinates)))}return gj}
 
@@ -143,7 +144,7 @@ async function load(){let gj=null;
  for(const u of ['parkzonen.geojson?v='+Date.now().toString(36).slice(0,-5),WFS]){try{const r=await fetch(u);if(r.ok){gj=await r.json();if(gj.features?.length)break}}catch(e){}}
  if(!gj?.features?.length){fallback();return}
  swapIfLatLon(gj);if(gj.fetched)$('stand').textContent='Datenstand: '+new Date(gj.fetched).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+' · ';zones=gj.features.filter(f=>f.geometry);
- layer=L.geoJSON(zones,{style,onEachFeature:(f,l)=>{
+ layer=L.geoJSON(zones,{pane:'zones',style,onEachFeature:(f,l)=>{
   l.on('mouseover',()=>{hl(l);if(!pinned)show(f)});
   l.on('mouseout',()=>{if(pinned!==l)layer.resetStyle(l);if(!pinned)hide()});
   l.on('click',e=>{L.DomEvent.stopPropagation(e);if(pinned&&pinned!==l)layer.resetStyle(pinned);pinned=l;hl(l);show(f)})}}).addTo(map);
@@ -152,7 +153,7 @@ async function load(){let gj=null;
  $('status').textContent='';renderLegend();renderList();lbl()}
 function fallback(){L.tileLayer.wms(WMS,{layers:'parkzonen',format:'image/png',transparent:true,opacity:.7}).addTo(map);
  $('status').innerHTML='Die Zonendaten konnten nicht direkt geladen werden (der Browser blockiert vermutlich die Anfrage). Die Zonen werden als Bild angezeigt – Hover-Infos und Zonen-Check bei der Suche sind dann nicht verfügbar. <br><button class="btn" style="margin-top:10px" onclick="this.parentNode.textContent=\'\'">OK</button>'}
-const hl=l=>{l.setStyle({weight:4,color:'#13242e',fillOpacity:.6});l.bringToFront()};
+const hl=l=>{l.setStyle({weight:4,color:'#13242e',fillOpacity:.75});l.bringToFront()};
 map.on('click',()=>{if(pinned){layer.resetStyle(pinned);pinned=null}hide()});
 const lbl=()=>map.getZoom()>=13?map.addLayer(labels):map.removeLayer(labels);map.on('zoomend',lbl);
 
