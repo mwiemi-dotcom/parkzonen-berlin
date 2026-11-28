@@ -16,7 +16,7 @@ PLANNED = [
     ("59", "Rathaus Yorckstraße", ["Rathaus Yorckstr"], None, "voraussichtlich 2028", "Friedrichshain-Kreuzberg", None, None, "west"),
     ("53", "Richard-Sorge-Viertel", ["Richard-Sorge"], None, "2027/2028", "Friedrichshain-Kreuzberg", None, None, None),
     ("32", "Hausburgviertel", ["Hausburg"], None, "2027/2028", "Friedrichshain-Kreuzberg", None, None, None),
-    ("52", "Alt-Stralau", ["Stralau"], None, "2027/2028", "Friedrichshain-Kreuzberg", None, None, None),
+    ("52", "Alt-Stralau", ["Stralauer Halbinsel"], None, "2027/2028", "Friedrichshain-Kreuzberg", None, None, None),
     ("97", "Schillerplatz", ["Schillerplatz"], None, "2027", "Tempelhof-Schöneberg", None, None, None),
 ]
 
@@ -31,6 +31,7 @@ lor = json.load(urllib.request.urlopen(urllib.request.Request(URL, headers={"Use
 feats = lor["features"]
 namekey = next(k for k, v in feats[0]["properties"].items() if isinstance(v, str) and not v.isdigit() and len(v) > 3)
 print("LOR:", len(feats), "Planungsräume, Namensfeld:", namekey)
+print("Friedenau-Umfeld:", sorted({f["properties"][namekey] for f in feats if any(k in str(f["properties"][namekey]) for k in ["Fried","Rhein","Stuben","Grazer","Ceci","Cosima","Schiller","Bundesplatz","Südwest","Insbruck","Innsbruck","Lauter","Wagner"])}))
 for f in feats: f["geometry"]["coordinates"] = fix(f["geometry"]["coordinates"])
 
 zones = json.load(open("parkzonen.geojson"))["features"]
