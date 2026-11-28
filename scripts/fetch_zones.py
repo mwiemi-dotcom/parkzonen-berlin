@@ -27,6 +27,7 @@ for f in feats:
         def sw(c): return [c[1], c[0]] if isinstance(c[0], (int, float)) else [sw(x) for x in c]
         g["coordinates"] = sw(g["coordinates"])
     g["coordinates"] = rnd(g["coordinates"])
+    f["properties"] = {k: (" ".join(v.split()) if isinstance(v, str) else v) for k, v in f["properties"].items()}
     f.pop("id", None); f.pop("geometry_name", None); f.pop("bbox", None)
 
 out = {"type": "FeatureCollection",

@@ -35,7 +35,7 @@ html,body{margin:0;height:100%;font:16px/1.45 Overpass,system-ui,sans-serif;colo
 #card{background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:14px 16px;max-width:560px;display:none}
 #card h2{margin:0;font-size:22px;line-height:1.1;font-weight:800;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #card .big{font-size:34px;font-weight:800;line-height:1;white-space:nowrap}
-#card .row{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;margin-top:8px}
+#card .row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-end;margin-top:8px}
 #card p{margin:6px 0 0;color:var(--mute);font-size:14px}
 .badge{font-size:13px;font-weight:600;padding:3px 9px;border-radius:99px;white-space:nowrap}
 .on{background:#fde3e1;color:#a3122b}.off{background:#dff3e6;color:#1d6b3e}.unk{background:#eee;color:#555}
@@ -57,7 +57,7 @@ html,body{margin:0;height:100%;font:16px/1.45 Overpass,system-ui,sans-serif;colo
 #list tr[data-i]{cursor:pointer}#list tr[data-i]:hover{background:#eef4fb}
 #list .n{text-align:right;white-space:nowrap}
 .dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-.zl{background:none;border:0;box-shadow:none;font:800 13px Overpass,sans-serif;color:var(--ink);text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.zl{white-space:nowrap;width:auto!important;background:none;border:0;box-shadow:none;font:800 13px Overpass,sans-serif;color:var(--ink);text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
 .zl::before{display:none}
 .leaflet-control-attribution{font-size:10px}
 .leaflet-top{top:70px}
@@ -105,15 +105,17 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const eur=n=>n.toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 
 /* ---------- Gebühren & Zeiten ---------- */
-const fee=p=>{const v=p.gebuehr??p.gebuehren??p.GEBUEHREN;if(v==null||v==='')return null;
- if(typeof v==='number')return v;const s=String(v).replace(',','.');const m=s.match(/(\d+(?:\.\d+)?)/);if(!m)return null;
- let n=+m[1];if(/1\/4|viertel|15\s*min/i.test(s))n*=4;else if(/30\s*min|1\/2|halbe/i.test(s))n*=2;return n};
+const feeR=p=>{const v=p.gebuehr??p.gebuehren??p.GEBUEHREN;if(v==null||v==='')return null;
+ if(typeof v==='number')return[v,v];const s=String(v).replace(/,/g,'.');const n=(s.match(/\d+(?:\.\d+)?/g)||[]).map(Number);if(!n.length)return null;
+ const k=/1\/4|viertel|15\s*min/i.test(s)?4:/30\s*min|1\/2|halbe/i.test(s)?2:1;return[Math.min(...n)*k,Math.max(...n)*k]};
+const fee=p=>{const r=feeR(p);return r?r[1]:null};
+const eurR=(r,m=1)=>r[0]===r[1]?eur(r[0]*m):eur(r[0]*m).replace(/\s?€/,'')+'–'+eur(r[1]*m);
 const TIERS=[[1,'--c1'],[2,'--c2'],[3,'--c3'],[4,'--c4'],[Infinity,'--c5']];
 const col=f=>f==null?'var(--na)':`var(${TIERS.find(t=>f<=t[0]+1e-9)[1]})`;
 const css=v=>v.startsWith('var(')?getComputedStyle(document.documentElement).getPropertyValue(v.slice(4,-1)).trim():v;
 const DAYS=['so','mo','di','mi','do','fr','sa'];
 function parseTimes(z){if(!z)return null;const out=[];
- for(let seg of String(z).split(/[;\/\n]|,(?=\s*[A-Z])/)){seg=seg.trim();if(!seg||/advent|feiertag/i.test(seg))continue;
+ for(let seg of String(z).replace(/\b(mo|di|mi|do|fr|sa|so)\s*\/\s*(?=\d)/gi,'$1 ').split(/[;\/\n]|,(?=\s*[A-Z])/)){seg=seg.trim();if(!seg||/advent|feiertag/i.test(seg))continue;
   const d=seg.toLowerCase().match(/\b(mo|di|mi|do|fr|sa|so)\b(?:\s*[-–]\s*(mo|di|mi|do|fr|sa|so)\b)?/);
   const h=seg.match(/(\d{1,2})(?:[:.](\d{2}))?\s*[-–]\s*(\d{1,2})(?:[:.](\d{2}))?/g);
   if(!d||!h)continue;let a=DAYS.indexOf(d[1]),b=d[2]?DAYS.indexOf(d[2]):a;const days=[];
@@ -155,13 +157,13 @@ map.on('click',()=>{if(pinned){layer.resetStyle(pinned);pinned=null}hide()});
 const lbl=()=>map.getZoom()>=13?map.addLayer(labels):map.removeLayer(labels);map.on('zoomend',lbl);
 
 /* ---------- Info-Karte ---------- */
-function cardHTML(p,extra=''){const fe=fee(p),a=activeNow(p);
+function cardHTML(p,extra=''){const fe=fee(p),fr=feeR(p),a=activeNow(p);
  const badge=a==null?'<span class="badge unk">Zeiten prüfen</span>':a?'<span class="badge on">jetzt gebührenpflichtig</span>':'<span class="badge off">jetzt kostenlos</span>';
  const dl=DURS.find(d=>d[0]===dur)[1];
  return `${extra}<h2><span class="dot" style="background:${col(fe)};width:16px;height:16px"></span>Zone ${esc(p.parkzone)} ${badge}</h2>
- <div class="row"><div><div style="font-size:13px;color:var(--mute)">${esc(dl)} parken</div><div class="big">${fe==null?'–':eur(fe*dur)}</div></div>
- <div style="text-align:right"><div style="font-size:13px;color:var(--mute)">Tarif</div><div style="font-weight:800;font-size:20px;white-space:nowrap">${fe==null?(esc(p.typ)||'k. A.'):eur(fe)+' / Std'}</div></div></div>
- <p>${esc(p.bezirk)}${p.ortsteil?' · '+esc(p.ortsteil):''}<br>${esc(p.zeiten)||'Bewirtschaftungszeiten: siehe Beschilderung'}</p>`}
+ <div class="row"><div><div style="font-size:13px;color:var(--mute)">${esc(dl)} parken</div><div class="big">${fr?eurR(fr,dur):'–'}</div></div>
+ <div style="text-align:right"><div style="font-size:13px;color:var(--mute)">Tarif</div><div style="font-weight:800;font-size:20px;white-space:nowrap">${fr?eurR(fr)+' / Std':(esc(p.typ)||'k. A.')}</div></div></div>
+ <p>${esc(p.bezirk)}${p.ortsteil?' · '+esc(p.ortsteil):''}${p.parkstaende?' · '+esc(p.parkstaende)+' Stellplätze':''}<br>${esc(p.zeiten)||'Bewirtschaftungszeiten: siehe Beschilderung'}</p>${p.bemerkung?'<p style="font-size:13px">'+esc(p.bemerkung)+'</p>':''}`}
 function show(f,extra){$('card').innerHTML=cardHTML(f.properties,extra);$('card').style.display='block'}
 function hide(){$('card').style.display='none'}
 
@@ -226,7 +228,7 @@ function renderList(){$('thc').textContent='Kosten '+DURS.find(d=>d[0]===dur)[1]
  const key={z:f=>parseFloat(f.properties.parkzone)||0,b:f=>f.properties.bezirk||'',f:f=>fee(f.properties)??-1,c:f=>fee(f.properties)??-1}[sortK];
  const rows=zones.filter(f=>!q||[f.properties.parkzone,f.properties.bezirk,f.properties.ortsteil,f.properties.zeiten].join(' ').toLowerCase().includes(q))
   .sort((a,b)=>{const x=key(a),y=key(b);return(x>y?1:x<y?-1:0)*sortD});
- $('lb').innerHTML=rows.map(f=>{const p=f.properties,fe=fee(p);return`<tr data-i="${f.i}"><td><span class="dot" style="background:${col(fe)}"></span><b>${esc(p.parkzone)}</b></td><td>${esc(p.bezirk)}</td><td class="n">${fe==null?'–':eur(fe)}</td><td class="n">${fe==null?'–':eur(fe*dur)}</td><td style="font-size:13px">${esc(p.zeiten)}</td></tr>`}).join('')||'<tr><td colspan="5">Keine Treffer</td></tr>'}
+ $('lb').innerHTML=rows.map(f=>{const p=f.properties,fe=fee(p),fr=feeR(p);return`<tr data-i="${f.i}"><td><span class="dot" style="background:${col(fe)}"></span><b>${esc(p.parkzone)}</b></td><td>${esc(p.bezirk)}</td><td class="n">${fr?eurR(fr):'–'}</td><td class="n">${fr?eurR(fr,dur):'–'}</td><td style="font-size:13px">${esc(p.zeiten)}</td></tr>`}).join('')||'<tr><td colspan="5">Keine Treffer</td></tr>'}
 document.querySelector('#list thead').addEventListener('click',e=>{const k=e.target.dataset.s;if(!k)return;sortD=sortK===k?-sortD:1;sortK=k;renderList()});
 $('lf').addEventListener('input',renderList);
 $('lst').onclick=()=>{$('list').style.display='block'};$('lstx').onclick=()=>{$('list').style.display='none'};
