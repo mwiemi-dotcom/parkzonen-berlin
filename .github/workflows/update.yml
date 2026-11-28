@@ -22,9 +22,13 @@ jobs:
           python-version: "3.12"
       - name: Zonen vom Geoportal laden
         run: python scripts/fetch_zones.py
+      - name: Geplante Zonen ableiten
+        run: |
+          pip install --quiet shapely
+          python scripts/build_planned.py
       - name: Änderungen committen
         run: |
           git config user.name "parkzonen-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add parkzonen.geojson
+          git add parkzonen.geojson geplante_zonen.geojson
           git diff --cached --quiet || (git commit -m "Parkzonen aktualisiert" && git push)
