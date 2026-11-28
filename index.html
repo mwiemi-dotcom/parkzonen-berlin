@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Parkzonen Berlin</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.gstatic.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: nüchtern, schnell, wie ein Verkehrsschild – Antwort zuerst.
+   IDEA: Parkschein + Stadtplan. PICTURE: Vollbildkarte mit farbigen Zonen.
+   COLOUR: Grün/Gelb/Orange/Rot nach Gebühr, Tinte #13242e, Blau #1f5fa8 für Bedienung.
+   TYPE: Overpass. LAYOUT: Karte full bleed, Suche oben, Info-Karte + Dauer unten. */
+:root{--ink:#13242e;--mute:#5b6b75;--bg:#fff;--line:#d9e0e4;--blue:#1f5fa8;
+ --c1:#2e9e5b;--c2:#9bc53d;--c3:#f2a516;--c4:#e0453a;--c5:#a3122b;--res:#6d5bd0;--na:#9aa5ab}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;font:16px/1.45 Overpass,system-ui,sans-serif;color:var(--ink);background:#eef1f3}
+#map{position:fixed;inset:0}
+.top{position:fixed;z-index:1000;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 10px 0;display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+.sb{flex:1;max-width:560px;position:relative}
+.sb input{width:100%;height:48px;border:0;border-radius:12px;padding:0 44px 0 44px;font:16px Overpass,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.18);background:#fff;color:var(--ink)}
+.sb input:focus{outline:3px solid var(--blue)}
+.sb svg{position:absolute;left:13px;top:13px;width:22px;height:22px;stroke:var(--mute)}
+#clr{position:absolute;right:4px;top:4px;width:40px;height:40px;border:0;background:none;font-size:22px;color:var(--mute);cursor:pointer;display:none}
+#sug{list-style:none;margin:6px 0 0;padding:0;background:#fff;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.18);overflow:hidden;display:none}
+#sug li{padding:11px 14px;border-top:1px solid var(--line);cursor:pointer}
+#sug li:first-child{border:0}#sug li:hover,#sug li.on{background:#eef4fb}
+#sug small{display:block;color:var(--mute);font-size:13px}
+.btn{height:48px;min-width:48px;border:0;border-radius:12px;background:#fff;color:var(--blue);font:600 15px Overpass,sans-serif;padding:0 14px;box-shadow:0 2px 10px rgba(0,0,0,.18);cursor:pointer}
+.btn:focus-visible,.chip:focus-visible{outline:3px solid var(--blue)}
+.bottom{position:fixed;z-index:1000;left:0;right:0;bottom:0;padding:0 10px max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.bottom>*{pointer-events:auto}
+#card{background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.2);padding:14px 16px;max-width:560px;display:none}
+#card h2{margin:0;font-size:22px;line-height:1.1;font-weight:800;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#card .big{font-size:34px;font-weight:800;line-height:1;white-space:nowrap}
+#card .row{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;margin-top:8px}
+#card p{margin:6px 0 0;color:var(--mute);font-size:14px}
+.badge{font-size:13px;font-weight:600;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.on{background:#fde3e1;color:#a3122b}.off{background:#dff3e6;color:#1d6b3e}.unk{background:#eee;color:#555}
+.bar{background:var(--blue);color:#fff;border-radius:14px;padding:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 4px 18px rgba(0,0,0,.2)}
+.chips{display:flex;gap:6px;overflow-x:auto;flex:1 1 260px}
+.chip{flex:none;height:40px;border:0;border-radius:10px;padding:0 12px;background:rgba(255,255,255,.16);color:#fff;font:600 15px Overpass,sans-serif;cursor:pointer;white-space:nowrap}
+.chip[aria-pressed=true]{background:#fff;color:var(--blue)}
+.legend{display:flex;gap:4px;flex:1 1 300px;flex-wrap:wrap}
+.legend span{flex:1 1 60px;text-align:center;font-size:13px;font-weight:600;padding:6px 4px;border-radius:8px;color:#fff;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+#status{position:fixed;z-index:1001;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;padding:16px 20px;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.2);max-width:min(420px,90vw);font-size:15px}
+#status:empty{display:none}
+#list{position:fixed;z-index:1002;inset:0;background:#fff;overflow:auto;display:none;padding:max(12px,env(safe-area-inset-top)) 12px 24px}
+#list header{display:flex;gap:8px;align-items:center;position:sticky;top:0;background:#fff;padding-bottom:8px}
+#list h2{margin:0;font-size:24px;flex:1}
+#list input{height:44px;width:100%;border:1px solid var(--line);border-radius:10px;padding:0 12px;font:16px Overpass,sans-serif;margin-bottom:8px}
+#list table{width:100%;border-collapse:collapse;font-size:15px}
+#list th{text-align:left;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);padding:6px 4px;cursor:pointer}
+#list td{padding:9px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+#list tr[data-i]{cursor:pointer}#list tr[data-i]:hover{background:#eef4fb}
+#list .n{text-align:right;white-space:nowrap}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.zl{background:none;border:0;box-shadow:none;font:800 13px Overpass,sans-serif;color:var(--ink);text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.zl::before{display:none}
+.leaflet-control-attribution{font-size:10px}
+.leaflet-top{top:70px}
+@media(max-width:600px){#card .big{font-size:28px}.legend span{font-size:12px}.btn.txt{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="top">
+ <div class="sb">
+  <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg>
+  <input id="q" type="search" placeholder="Straße oder Adresse in Berlin" autocomplete="off" enterkeyhint="search" aria-label="Straße suchen">
+  <button id="clr" aria-label="Suche löschen">×</button>
+  <ul id="sug" role="listbox"></ul>
+ </div>
+ <button class="btn" id="loc" aria-label="Mein Standort" title="Mein Standort">◎</button>
+ <button class="btn" id="lst">Liste</button>
+</div>
+<div class="bottom">
+ <div id="card" aria-live="polite"></div>
+ <div class="bar">
+  <div class="chips" id="dur"></div>
+  <div class="legend" id="leg"></div>
+ </div>
+</div>
+<div id="status">Lade Parkzonen vom Geoportal Berlin …</div>
+<div id="list">
+ <header><h2>Alle Parkzonen</h2><button class="btn" id="lstx">Karte</button></header>
+ <input id="lf" type="search" placeholder="Filtern: Zone, Bezirk …" aria-label="Liste filtern">
+ <table><thead><tr><th data-s="z">Zone</th><th data-s="b">Bezirk</th><th data-s="f" class="n">€/h</th><th data-s="c" class="n" id="thc">Kosten</th><th>Zeiten</th></tr></thead><tbody id="lb"></tbody></table>
+ <p style="color:var(--mute);font-size:13px"><span id="stand"></span>Daten: Geoportal Berlin / Parkraumbewirtschaftung (dl-de/zero-2-0). Angaben ohne Gewähr – vor Ort gilt die Beschilderung.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const WFS='https://gdi.berlin.de/services/wfs/parkraumbewirtschaftung?service=WFS&version=2.0.0&request=GetFeature&typeNames=parkraumbewirtschaftung:parkzonen&outputFormat=application/json&srsName=EPSG:4326';
+const WMS='https://gdi.berlin.de/services/wms/parkraumbewirtschaftung';
+const BBOX=[13.08,52.33,13.77,52.68];
+const DURS=[[0.25,'15 min'],[0.5,'30 min'],[1,'1 Std'],[2,'2 Std'],[3,'3 Std']];
+let dur=1;try{dur=+localStorage.getItem('pz_dur')||1}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur=n=>n.toLocaleString('de-DE',{style:'currency',currency:'EUR'});
+
+/* ---------- Gebühren & Zeiten ---------- */
+const fee=p=>{const v=p.gebuehr??p.gebuehren??p.GEBUEHREN;if(v==null||v==='')return null;
+ if(typeof v==='number')return v;const s=String(v).replace(',','.');const m=s.match(/(\d+(?:\.\d+)?)/);if(!m)return null;
+ let n=+m[1];if(/1\/4|viertel|15\s*min/i.test(s))n*=4;else if(/30\s*min|1\/2|halbe/i.test(s))n*=2;return n};
+const TIERS=[[1,'--c1'],[2,'--c2'],[3,'--c3'],[4,'--c4'],[Infinity,'--c5']];
+const col=f=>f==null?'var(--na)':`var(${TIERS.find(t=>f<=t[0]+1e-9)[1]})`;
+const css=v=>v.startsWith('var(')?getComputedStyle(document.documentElement).getPropertyValue(v.slice(4,-1)).trim():v;
+const DAYS=['so','mo','di','mi','do','fr','sa'];
+function parseTimes(z){if(!z)return null;const out=[];
+ for(let seg of String(z).split(/[;\/\n]|,(?=\s*[A-Z])/)){seg=seg.trim();if(!seg||/advent|feiertag/i.test(seg))continue;
+  const d=seg.toLowerCase().match(/\b(mo|di|mi|do|fr|sa|so)\b(?:\s*[-–]\s*(mo|di|mi|do|fr|sa|so)\b)?/);
+  const h=seg.match(/(\d{1,2})(?:[:.](\d{2}))?\s*[-–]\s*(\d{1,2})(?:[:.](\d{2}))?/g);
+  if(!d||!h)continue;let a=DAYS.indexOf(d[1]),b=d[2]?DAYS.indexOf(d[2]):a;const days=[];
+  for(let i=a;;i=(i+1)%7){days.push(i);if(i===b)break}
+  const hm=h[h.length-1].match(/(\d{1,2})(?:[:.](\d{2}))?\s*[-–]\s*(\d{1,2})(?:[:.](\d{2}))?/);
+  out.push({days,from:+hm[1]*60+(+hm[2]||0),to:+hm[3]*60+(+hm[4]||0)})}
+ return out.length?out:null}
+function activeNow(p,now=new Date()){const r=parseTimes(p.zeiten);if(!r)return null;
+ const d=now.getDay(),m=now.getHours()*60+now.getMinutes();return r.some(x=>x.days.includes(d)&&m>=x.from&&m<x.to)}
+
+/* ---------- Karte ---------- */
+const map=L.map('map',{zoomControl:true,maxBounds:[[52.2,12.9],[52.8,13.95]],minZoom:10}).setView([52.505,13.43],13);
+map.zoomControl.setPosition('topright');
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',
+ attribution:'© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/">CARTO</a> · Zonen: <a href="https://gdi.berlin.de/viewer/main/">Geoportal Berlin</a>'}).addTo(map);
+map.createPane('sl').style.zIndex=450;
+let zones=[],layer=null,labels=L.layerGroup().addTo(map),pinned=null,searchLyr=L.layerGroup().addTo(map);
+
+function style(f){const p=f.properties,fe=fee(p),res=/anwohner/i.test(p.typ||'')&&fe==null;
+ return{color:'#5a1010',weight:1.6,opacity:.85,fillColor:css(res?'var(--res)':col(fe)),fillOpacity:.42}}
+function swapIfLatLon(gj){const first=JSON.stringify(gj.features.find(f=>f.geometry)?.geometry?.coordinates||[]).match(/-?\d+\.\d+/g);
+ if(first&&+first[0]>40){const sw=c=>typeof c[0]==='number'?[c[1],c[0]]:c.map(sw);gj.features.forEach(f=>f.geometry&&(f.geometry.coordinates=sw(f.geometry.coordinates)))}return gj}
+
+async function load(){let gj=null;
+ for(const u of ['parkzonen.geojson?v='+Date.now().toString(36).slice(0,-5),WFS]){try{const r=await fetch(u);if(r.ok){gj=await r.json();if(gj.features?.length)break}}catch(e){}}
+ if(!gj?.features?.length){fallback();return}
+ swapIfLatLon(gj);if(gj.fetched)$('stand').textContent='Datenstand: '+new Date(gj.fetched).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+' · ';zones=gj.features.filter(f=>f.geometry);
+ layer=L.geoJSON(zones,{style,onEachFeature:(f,l)=>{
+  l.on('mouseover',()=>{hl(l);if(!pinned)show(f)});
+  l.on('mouseout',()=>{if(pinned!==l)layer.resetStyle(l);if(!pinned)hide()});
+  l.on('click',e=>{L.DomEvent.stopPropagation(e);if(pinned&&pinned!==l)layer.resetStyle(pinned);pinned=l;hl(l);show(f)})}}).addTo(map);
+ zones.forEach((f,i)=>{f.i=i;const c=L.geoJSON(f).getBounds().getCenter();f.c=c;
+  L.marker(c,{icon:L.divIcon({className:'zl',html:esc(f.properties.parkzone),iconSize:[40,16]}),interactive:false}).addTo(labels)});
+ $('status').textContent='';renderLegend();renderList();lbl()}
+function fallback(){L.tileLayer.wms(WMS,{layers:'parkzonen',format:'image/png',transparent:true,opacity:.7}).addTo(map);
+ $('status').innerHTML='Die Zonendaten konnten nicht direkt geladen werden (der Browser blockiert vermutlich die Anfrage). Die Zonen werden als Bild angezeigt – Hover-Infos und Zonen-Check bei der Suche sind dann nicht verfügbar. <br><button class="btn" style="margin-top:10px" onclick="this.parentNode.textContent=\'\'">OK</button>'}
+const hl=l=>{l.setStyle({weight:4,color:'#13242e',fillOpacity:.6});l.bringToFront()};
+map.on('click',()=>{if(pinned){layer.resetStyle(pinned);pinned=null}hide()});
+const lbl=()=>map.getZoom()>=13?map.addLayer(labels):map.removeLayer(labels);map.on('zoomend',lbl);
+
+/* ---------- Info-Karte ---------- */
+function cardHTML(p,extra=''){const fe=fee(p),a=activeNow(p);
+ const badge=a==null?'<span class="badge unk">Zeiten prüfen</span>':a?'<span class="badge on">jetzt gebührenpflichtig</span>':'<span class="badge off">jetzt kostenlos</span>';
+ const dl=DURS.find(d=>d[0]===dur)[1];
+ return `${extra}<h2><span class="dot" style="background:${col(fe)};width:16px;height:16px"></span>Zone ${esc(p.parkzone)} ${badge}</h2>
+ <div class="row"><div><div style="font-size:13px;color:var(--mute)">${esc(dl)} parken</div><div class="big">${fe==null?'–':eur(fe*dur)}</div></div>
+ <div style="text-align:right"><div style="font-size:13px;color:var(--mute)">Tarif</div><div style="font-weight:800;font-size:20px;white-space:nowrap">${fe==null?(esc(p.typ)||'k. A.'):eur(fe)+' / Std'}</div></div></div>
+ <p>${esc(p.bezirk)}${p.ortsteil?' · '+esc(p.ortsteil):''}<br>${esc(p.zeiten)||'Bewirtschaftungszeiten: siehe Beschilderung'}</p>`}
+function show(f,extra){$('card').innerHTML=cardHTML(f.properties,extra);$('card').style.display='block'}
+function hide(){$('card').style.display='none'}
+
+/* ---------- Dauer & Legende ---------- */
+$('dur').innerHTML=DURS.map(([v,t])=>`<button class="chip" data-v="${v}" aria-pressed="${v===dur}">${t}</button>`).join('');
+$('dur').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;dur=+b.dataset.v;try{localStorage.setItem('pz_dur',dur)}catch(e){}
+ for(const c of $('dur').children)c.setAttribute('aria-pressed',+c.dataset.v===dur);renderLegend();renderList();
+ if($('card').style.display==='block'&&cur)show(cur,curExtra)});
+let cur=null,curExtra='';const _show=show;show=(f,x='')=>{cur=f;curExtra=x;_show(f,x)};
+function renderLegend(){const fs=[...new Set(zones.map(z=>fee(z.properties)).filter(v=>v!=null))].sort((a,b)=>a-b);
+ const items=(fs.length?fs:[1,2,3,4]).map(f=>`<span style="background:${col(f)}">${eur(f*dur)}</span>`);
+ if(zones.some(z=>fee(z.properties)==null))items.push('<span style="background:var(--res)">Anwohner</span>');
+ $('leg').innerHTML=items.join('')}
+
+/* ---------- Punkt-in-Zone ---------- */
+function inRing(pt,r){let ins=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[xi,yi]=r[i],[xj,yj]=r[j];
+ if((yi>pt[1])!==(yj>pt[1])&&pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi)ins=!ins}return ins}
+function inPoly(pt,poly){return inRing(pt,poly[0])&&!poly.slice(1).some(h=>inRing(pt,h))}
+function zoneAt(lon,lat){return zones.find(f=>{const g=f.geometry;return g.type==='Polygon'?inPoly([lon,lat],g.coordinates):g.type==='MultiPolygon'&&g.coordinates.some(p=>inPoly([lon,lat],p))})}
+function zonesOnLine(coords){const s=new Map();for(let i=0;i<coords.length;i++){const a=coords[i],b=coords[i+1]||a;
+ for(let t=0;t<=1;t+=.25){const z=zoneAt(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);s.set(z?z.properties.parkzone:'–',z)}}return s}
+
+/* ---------- Suche ---------- */
+let sugs=[],sel=-1,timer=null,ctl=null;
+$('q').addEventListener('input',()=>{const v=$('q').value.trim();$('clr').style.display=v?'block':'none';clearTimeout(timer);
+ if(v.length<3){$('sug').style.display='none';return}timer=setTimeout(()=>suggest(v),280)});
+$('q').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=Math.max(0,Math.min(sugs.length-1,sel+(e.key==='ArrowDown'?1:-1)));paint()}
+ else if(e.key==='Enter'){e.preventDefault();if(sugs.length)pick(sugs[Math.max(sel,0)]);else suggest($('q').value.trim(),true)}
+ else if(e.key==='Escape')$('sug').style.display='none'});
+$('clr').onclick=()=>{$('q').value='';$('clr').style.display='none';$('sug').style.display='none';searchLyr.clearLayers();hide();$('q').focus()};
+async function suggest(v,go){ctl?.abort();ctl=new AbortController();
+ try{const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(v)}&lang=de&limit=7&bbox=${BBOX.join(',')}`,{signal:ctl.signal});
+  const j=await r.json();sugs=j.features.filter(f=>/berlin/i.test(f.properties.city||f.properties.state||f.properties.name||''));sel=-1;paint();if(go&&sugs[0])pick(sugs[0])}
+ catch(e){if(e.name!=='AbortError'){sugs=[];$('sug').innerHTML='<li>Suche gerade nicht erreichbar</li>';$('sug').style.display='block'}}}
+const title=p=>[p.street||p.name,p.housenumber].filter(Boolean).join(' ')||p.name;
+const sub=p=>[p.street&&p.name&&p.name!==p.street?p.name:'',p.postcode,p.district||p.locality,p.city].filter(Boolean).join(', ');
+function paint(){$('sug').innerHTML=sugs.length?sugs.map((f,i)=>`<li data-i="${i}" class="${i===sel?'on':''}">${esc(title(f.properties))}<small>${esc(sub(f.properties))}</small></li>`).join(''):'<li>Nichts gefunden</li>';$('sug').style.display='block'}
+$('sug').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(li)pick(sugs[+li.dataset.i])});
+async function pick(f){const p=f.properties,[lon,lat]=f.geometry.coordinates;$('sug').style.display='none';$('q').value=title(p);$('q').blur();
+ searchLyr.clearLayers();if(pinned){layer.resetStyle(pinned);pinned=null}
+ let line=null;
+ if(p.osm_key==='highway'&&p.osm_type==='W'){try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=geojson&polygon_geojson=1&limit=5&street=${encodeURIComponent(p.name)}&city=Berlin${p.postcode?'&postalcode='+p.postcode:''}`);
+  const j=await r.json();const ls=j.features.filter(x=>/LineString/.test(x.geometry.type));if(ls.length)line=ls}catch(e){}}
+ if(line){const g=L.geoJSON(line,{pane:'sl',style:{color:'#1f5fa8',weight:7,opacity:.9}}).addTo(searchLyr);map.flyToBounds(g.getBounds(),{padding:[80,80],maxZoom:17});
+  const all=line.flatMap(x=>x.geometry.type==='LineString'?[x.geometry.coordinates]:x.geometry.coordinates);
+  const s=new Map();all.forEach(c=>zonesOnLine(c).forEach((v,k)=>s.set(k,v)));const hit=[...s.values()].filter(Boolean);
+  const extra=`<p style="margin:0 0 8px;color:var(--ink);font-weight:600">${esc(p.name)}: ${hit.length?'liegt in '+(hit.length>1?hit.length+' Zonen ('+hit.map(z=>esc(z.properties.parkzone)).join(', ')+') – die Grenze verläuft entlang der Straße':'Zone '+esc(hit[0].properties.parkzone)):'keine Parkraumbewirtschaftung'}${hit.length&&s.has('–')?'; Teilstücke außerhalb sind kostenlos':''}</p>`;
+  if(hit.length){show(hit[0],extra);layer.eachLayer(l=>{if(hit.includes(l.feature))hl(l)})}else{$('card').innerHTML=extra+'<p>Hier darfst du – laut Daten – ohne Parkschein parken (Beschilderung beachten).</p>';$('card').style.display='block'}}
+ else{L.circleMarker([lat,lon],{pane:'sl',radius:9,color:'#fff',weight:3,fillColor:'#1f5fa8',fillOpacity:1}).addTo(searchLyr);map.flyTo([lat,lon],17);point(lon,lat,title(p))}}
+function point(lon,lat,name){const z=zones.length?zoneAt(lon,lat):null;const extra=`<p style="margin:0 0 8px;color:var(--ink);font-weight:600">${esc(name)}</p>`;
+ if(z){show(z,extra);layer.eachLayer(l=>l.feature===z&&hl(l))}else{$('card').innerHTML=extra+(zones.length?'<p>Keine Parkraumbewirtschaftung an diesem Punkt – Parken laut Daten kostenlos (Beschilderung beachten).</p>':'<p>Zonendaten nicht geladen.</p>');$('card').style.display='block'}}
+document.addEventListener('click',e=>{if(!e.target.closest('.sb'))$('sug').style.display='none'});
+
+/* ---------- Standort ---------- */
+$('loc').onclick=()=>{if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(pos=>{const{latitude:la,longitude:lo}=pos.coords;
+ searchLyr.clearLayers();L.circleMarker([la,lo],{pane:'sl',radius:9,color:'#fff',weight:3,fillColor:'#e0453a',fillOpacity:1}).addTo(searchLyr);map.flyTo([la,lo],16);point(lo,la,'Dein Standort')},
+ ()=>{$('card').innerHTML='<p>Standort nicht verfügbar – bitte Freigabe im Browser erlauben.</p>';$('card').style.display='block'},{enableHighAccuracy:true,timeout:10000})};
+
+/* ---------- Liste ---------- */
+let sortK='z',sortD=1;
+function renderList(){$('thc').textContent='Kosten '+DURS.find(d=>d[0]===dur)[1];const q=$('lf').value.trim().toLowerCase();
+ const key={z:f=>parseFloat(f.properties.parkzone)||0,b:f=>f.properties.bezirk||'',f:f=>fee(f.properties)??-1,c:f=>fee(f.properties)??-1}[sortK];
+ const rows=zones.filter(f=>!q||[f.properties.parkzone,f.properties.bezirk,f.properties.ortsteil,f.properties.zeiten].join(' ').toLowerCase().includes(q))
+  .sort((a,b)=>{const x=key(a),y=key(b);return(x>y?1:x<y?-1:0)*sortD});
+ $('lb').innerHTML=rows.map(f=>{const p=f.properties,fe=fee(p);return`<tr data-i="${f.i}"><td><span class="dot" style="background:${col(fe)}"></span><b>${esc(p.parkzone)}</b></td><td>${esc(p.bezirk)}</td><td class="n">${fe==null?'–':eur(fe)}</td><td class="n">${fe==null?'–':eur(fe*dur)}</td><td style="font-size:13px">${esc(p.zeiten)}</td></tr>`}).join('')||'<tr><td colspan="5">Keine Treffer</td></tr>'}
+document.querySelector('#list thead').addEventListener('click',e=>{const k=e.target.dataset.s;if(!k)return;sortD=sortK===k?-sortD:1;sortK=k;renderList()});
+$('lf').addEventListener('input',renderList);
+$('lst').onclick=()=>{$('list').style.display='block'};$('lstx').onclick=()=>{$('list').style.display='none'};
+$('lb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const f=zones[+tr.dataset.i];$('list').style.display='none';
+ map.flyToBounds(L.geoJSON(f).getBounds(),{padding:[60,60]});layer.eachLayer(l=>{if(l.feature===f){if(pinned)layer.resetStyle(pinned);pinned=l;hl(l)}});show(f)});
+
+renderLegend();load();
+window.__pz={parseTimes,activeNow,fee,zoneAt};
+}
+</script>
+</body>
+</html>
